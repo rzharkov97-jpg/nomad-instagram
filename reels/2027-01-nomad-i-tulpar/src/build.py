@@ -53,6 +53,18 @@ def wrap(draw, text, font, maxw):
             cur = w
     if cur:
         lines.append(cur)
+    if len(lines) == 2:  # выравниваем две строки, чтобы не оставалось одно слово
+        a, b = lines[0].split(), lines[1].split()
+        while len(a) > 1:
+            na, nb = " ".join(a[:-1]), " ".join([a[-1]] + b)
+            if draw.textlength(nb, font=font) > maxw:
+                break
+            if abs(draw.textlength(na, font=font) - draw.textlength(nb, font=font)) >= abs(
+                    draw.textlength(" ".join(a), font=font) - draw.textlength(" ".join(b), font=font)):
+                break
+            b = [a[-1]] + b
+            a = a[:-1]
+        lines = [" ".join(a), " ".join(b)]
     return lines
 
 
