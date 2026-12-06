@@ -56,8 +56,8 @@ def wrap(draw, text, font, maxw):
     return lines
 
 
-def chunks(text, limit=46):
-    """Режет реплику на титры по знакам конца фразы, длинные — по словам."""
+def chunks(text, limit=44):
+    """Режет реплику на титры: по концам фраз, длинные фразы — на равные части по словам."""
     import re
     parts = [p.strip() for p in re.split(r"(?<=[.!?…])\s+", text) if p.strip()]
     out = []
@@ -65,18 +65,21 @@ def chunks(text, limit=46):
         if len(p) <= limit:
             out.append(p)
             continue
+        n = -(-len(p) // limit)
+        target = len(p) / n
         cur = ""
         for w in p.split():
-            if len(cur) + len(w) + 1 > limit and cur:
+            if cur and len(cur) + len(w) / 2 > target and n > 1:
                 out.append(cur)
                 cur = w
+                n -= 1
             else:
                 cur = (cur + " " + w).strip()
         if cur:
             out.append(cur)
     merged = []
-    for p in out:  # короткие обрывки склеиваем с соседним
-        if merged and len(merged[-1]) + len(p) + 1 <= limit and len(p) < 14:
+    for p in out:  # короткие фразы склеиваем с предыдущей
+        if merged and len(merged[-1]) + len(p) + 1 <= limit and (len(p) < 14 or len(merged[-1]) < 14):
             merged[-1] += " " + p
         else:
             merged.append(p)
@@ -172,10 +175,10 @@ def end_card(sc, path):
         y += 12
     # контакты
     f = sans(34)
-    box = [110, 1500, W - 110, 1650]
+    box = [110, 1330, W - 110, 1480]
     d.rounded_rectangle(box, radius=24, outline=(0x7C, 0x64, 0x36), width=2)
     for i, line in enumerate(sc.get("contacts", [])):
-        d.text(((W - d.textlength(line, font=f)) / 2, 1528 + i * 54), line, font=f, fill=GREY if i else WHITE)
+        d.text(((W - d.textlength(line, font=f)) / 2, 1358 + i * 54), line, font=f, fill=GREY if i else WHITE)
     im.save(path, quality=95)
 
 
