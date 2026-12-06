@@ -233,29 +233,47 @@ def sign_frames(sc, n):
         yield fr
 
 
+def say_list(sc):
+    """Реплики сцены: либо одна (voice + text), либо список say с разными голосами.
+    Возвращает [(файл, текст, пауза_перед, длина)]."""
+    if sc.get("say"):
+        return [(l["voice"], l.get("text", ""), l.get("gap", 0.0 if k == 0 else 0.3), dur_of(l["voice"]))
+                for k, l in enumerate(sc["say"])]
+    if sc.get("voice"):
+        return [(sc["voice"], sc.get("text", ""), 0.0, dur_of(sc["voice"]))]
+    return []
+
+
 def scene_clip(sc, i, tmp, header):
-    vdur = dur_of(sc["voice"]) if sc.get("voice") else 0.0
     pre, post = sc.get("pre", 0.25), sc.get("post", 0.45)
-    need = max(sc.get("min", 0), pre + vdur + post)
+    lines = say_list(sc)
+    caps, voices, t = [], [], pre
+    for k, (vf, text, gap, vd) in enumerate(lines):
+        t += gap
+        voices.append((vf, t))
+        if text:
+            parts = chunks(text)
+            total = sum(len(p) for p in parts)
+            tt = t
+            for j, p in enumerate(parts):
+                dt = vd * len(p) / total
+                png = os.path.join(tmp, "cap_%02d_%02d_%02d.png" % (i, k, j))
+                caption_png(p, png)
+                last = j == len(parts) - 1
+                caps.append([png, tt, tt + dt + (0.25 if last else 0)])
+                tt += dt
+        t += vd
+    for a, b in zip(caps, caps[1:]):  # титр не висит поверх следующего
+        a[2] = min(a[2], b[1])
+    need = max(sc.get("min", 0), t + post)
     ss = sc.get("ss", 0.0)
     src = dur_of(sc["clip"]) - ss - sc.get("cut_end", 0.0)
     if sc.get("fixed"):
         need = sc["fixed"]
-    factor = need / src
+    freeze = sc.get("freeze_start", 0.0)  # стоп-кадр в начале (логотип стоит, потом оживает)
+    factor = (need - freeze) / src
     factor_c = min(max(factor, 0.72), 1.45)
-    hold = max(0.0, need - src * factor_c)
-    caps = []
-    if sc.get("text"):
-        parts = chunks(sc["text"])
-        total = sum(len(p) for p in parts)
-        t = pre
-        for k, p in enumerate(parts):
-            dt = vdur * len(p) / total
-            png = os.path.join(tmp, "cap_%02d_%02d.png" % (i, k))
-            caption_png(p, png)
-            end = t + dt + (0.25 if k == len(parts) - 1 else 0)
-            caps.append((png, t, end))
-            t += dt
+    hold = max(0.0, need - freeze - src * factor_c)
     cmd = ["ffmpeg", "-v", "error", "-y", "-ss", "%.3f" % ss, "-t", "%.3f" % src, "-i", sc["clip"]]
     ov = []
     if header and not sc.get("no_header"):
@@ -263,8 +281,8 @@ def scene_clip(sc, i, tmp, header):
     ov += caps
     for png, _, _ in ov:
         cmd += ["-i", png]
-    fc = "[0:v]setpts=%.5f*PTS,fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,tpad=stop_mode=clone:stop_duration=%.3f[v0]" % (
-        factor_c, FPS, W, H, W, H, hold + 0.2)
+    fc = "[0:v]setpts=%.5f*PTS,fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,tpad=start_mode=clone:start_duration=%.3f:stop_mode=clone:stop_duration=%.3f[v0]" % (
+        factor_c, FPS, W, H, W, H, freeze, hold + 0.2)
     last = "v0"
     for k, (png, a, b) in enumerate(ov):
         en = "" if a is None else ":enable='between(t,%.3f,%.3f)'" % (a, b)
@@ -283,7 +301,7 @@ def scene_clip(sc, i, tmp, header):
     cmd += ["-filter_complex", fc, "-map", "[%s]" % last, "-t", "%.3f" % need, "-an"] + ENC + [part]
     run(cmd)
     os.replace(part, out)
-    return out, need, pre
+    return out, need, voices
 
 
 def scene_card(sc, i, tmp):
@@ -311,7 +329,7 @@ def scene_card(sc, i, tmp):
         if p.wait() != 0:
             sys.exit("card encode failed")
     os.replace(part, out)
-    return out, need, pre
+    return out, need, ([(sc["voice"], pre)] if sc.get("voice") else [])
 
 
 def main():
@@ -328,11 +346,10 @@ def main():
     files, t, voices = [], 0.0, []
     for i, sc in enumerate(spec["scenes"]):
         if "clip" in sc:
-            f, d, pre = scene_clip(sc, i, tmp, header)
+            f, d, vs = scene_clip(sc, i, tmp, header)
         else:
-            f, d, pre = scene_card(sc, i, tmp)
-        if sc.get("voice"):
-            voices.append((sc["voice"], t + pre))
+            f, d, vs = scene_card(sc, i, tmp)
+        voices += [(v, t + off) for v, off in vs]
         print("scene %d %-28s start %.2f dur %.2f" % (i, os.path.basename(sc.get("clip", sc.get("card", ""))), t, d))
         files.append(f)
         t += d
