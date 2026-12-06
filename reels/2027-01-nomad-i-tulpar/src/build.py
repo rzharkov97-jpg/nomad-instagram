@@ -371,8 +371,8 @@ def main():
     n = len(voices)
     if spec.get("music"):
         cmd += ["-stream_loop", "-1", "-ss", "%.2f" % spec.get("music_ss", 0), "-i", spec["music"]]
-        fc += "[%d:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:%.3f,volume=%.2f,afade=t=in:st=0:d=0.6,afade=t=out:st=%.3f:d=1.6[m];" % (
-            n + 1, total, spec.get("music_gain", 0.16), total - 1.6)
+        fc += "[%d:a]aresample=48000,aformat=channel_layouts=stereo,atempo=%.3f,atrim=0:%.3f,volume=%.2f,afade=t=in:st=0:d=0.6,afade=t=out:st=%.3f:d=1.6[m];" % (
+            n + 1, spec.get("music_tempo", 1.0), total, spec.get("music_gain", 0.16), total - 1.6)
         labels.append("[m]")
     fc += "%samix=inputs=%d:normalize=0:duration=longest,alimiter=limit=0.89,apad[mix]" % ("".join(labels), len(labels))
     out = os.path.join("out", spec["out"])
