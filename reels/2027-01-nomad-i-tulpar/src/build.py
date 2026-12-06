@@ -68,7 +68,7 @@ def wrap(draw, text, font, maxw):
     return lines
 
 
-def chunks(text, limit=44):
+def chunks(text, limit=48):
     """Режет реплику на титры: по концам фраз, длинные фразы — на равные части по словам."""
     import re
     parts = [p.strip() for p in re.split(r"(?<=[.!?…])\s+", text) if p.strip()]
@@ -101,9 +101,9 @@ def chunks(text, limit=44):
 def caption_png(text, path):
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    f = sans(58)
-    lines = wrap(d, text, f, 900)
-    lh = 76
+    f = sans(54)
+    lines = wrap(d, text, f, 920)
+    lh = 72
     y0 = 1400 - (len(lines) * lh) // 2
     bw = max(d.textlength(l, font=f) for l in lines) + 72
     box = [(W - bw) / 2, y0 - 22, (W + bw) / 2, y0 + len(lines) * lh + 14]
